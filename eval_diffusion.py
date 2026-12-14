@@ -143,6 +143,7 @@ def _plans(model, tasks, maps, occs, grids, device, samples=SAMPLES):
     best = [np.inf] * n
     last = [None] * n
     raw_any = [False] * n
+    phis = [_signed(occ) for occ in occs]
     count = {'raw': 0, 'repair': 0, 'splice': 0, 'reference': 0}
 
     for _ in range(samples):
@@ -158,7 +159,7 @@ def _plans(model, tasks, maps, occs, grids, device, samples=SAMPLES):
                     best[k] = _length(path)
                 continue
 
-            fixed = _repair(_dense(path), _signed(occs[k]))
+            fixed = _repair(_dense(path), phis[k])
             if tasks[k].path_free(fixed) and _length(fixed) < best[k]:
                 chosen[k] = fixed
                 source[k] = 'repair'
