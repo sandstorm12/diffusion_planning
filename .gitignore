@@ -150,10 +150,12 @@ activemq-data/
 *.sage.py
 
 # Environments
+# NOTE: ``env/`` is the repository's own package (kinematics, collision, the
+# gymnasium environment, and the check/demo scripts), so it is *not* ignored
+# here.  Keep local virtualenvs in ``.venv/`` or ``venv/`` instead.
 .env
 .envrc
 .venv
-env/
 venv/
 ENV/
 env.bak/
