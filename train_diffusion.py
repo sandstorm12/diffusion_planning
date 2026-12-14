@@ -49,6 +49,7 @@ def _noise_loss(model, angles, start, goal, sdf45):
 
 
 def _main():
+    torch.manual_seed(SEED)
     data = _load()
     device = 'cuda'
     model = diff.TrajectoryDiffusion().to(device)
