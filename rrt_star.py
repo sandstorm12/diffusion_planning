@@ -117,8 +117,10 @@ def rrt_star(task, max_qdot, dt):
     return task.cspace.to_index(angles), angles, np.diff(angles, axis=0) / (max_qdot * dt)
 
 
-def make_env(layout, seed, render_mode, max_steps):
+def make_env(layout, seed, render_mode, max_steps, n_obstacles=4):
     kwargs = {'layout': layout, 'seed': int(seed), 'render_mode': render_mode}
+    if layout == 'random':
+        kwargs['n_obstacles'] = int(n_obstacles)
     if env_module.gym is None:
         if max_steps is not None:
             kwargs['max_episode_steps'] = int(max_steps)

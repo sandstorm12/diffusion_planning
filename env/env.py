@@ -1,6 +1,6 @@
 import numpy as np
 
-from . import cspace as cspace_module, dataset, grid as grid_module, kinematics, spaces, task as task_module
+from . import cspace as cspace_module, dataset, grid as grid_module, kinematics, layouts, spaces, task as task_module
 
 try:
     import gymnasium as gym
@@ -96,6 +96,7 @@ class ArmPlanEnv(BaseEnv):
         max_qdot=3.14159,
         max_episode_steps=200,
         seed=0,
+        n_obstacles=4,
     ):
         super().__init__()
         if render_mode not in (None, 'rgb_array'):
@@ -115,6 +116,9 @@ class ArmPlanEnv(BaseEnv):
         self.max_episode_steps = int(max_episode_steps)
 
         query_seed = 0 if seed is None else int(seed)
+        if self.layout_name == 'random':
+            self.layout_name = layouts.random_layout(query_seed, n_obstacles)
+
         self.queries = dataset.make_queries(self.layout_name, split=self.split, seed=query_seed)
 
         self.observation_space = spaces.Box(-1.0, 1.0, (4,), dtype=np.float32, seed=seed)

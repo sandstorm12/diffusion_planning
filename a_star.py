@@ -71,8 +71,11 @@ def astar(occ, start, goal, max_qdot, dt):
     return None, None, None
 
 
-def make_env(layout, seed, render_mode, max_steps):
+def make_env(layout, seed, render_mode, max_steps, n_obstacles=4):
     kwargs = {'layout': layout, 'seed': int(seed), 'render_mode': render_mode}
+    if layout == 'random':
+        kwargs['n_obstacles'] = int(n_obstacles)
+
     if env_module.gym is None:
         if max_steps is not None:
             kwargs['max_episode_steps'] = int(max_steps)
@@ -86,11 +89,11 @@ def make_env(layout, seed, render_mode, max_steps):
 
 
 def _main():
-    layouts.LAYOUTS['custom'] = [
-        [(0.5, 0.5), (0.8, 0.5), (0.8, 0.8), (0.5, 0.8)],
-        [(-0.5, -0.5), (-0.8, -0.5), (-0.8, -0.8), (-0.5, -0.8)],
-    ]
-    env, _ = make_env('custom', 132, 'rgb_array', None)
+    # layouts.LAYOUTS['custom'] = [
+    #     [(0.5, 0.5), (0.8, 0.5), (0.8, 0.8), (0.5, 0.8)],
+    #     [(-0.5, -0.5), (-0.8, -0.5), (-0.8, -0.8), (-0.5, -0.8)],
+    # ]
+    env, _ = make_env('random', 48, 'rgb_array', None, 6)
 
     obs, info = env.reset()
 
@@ -104,9 +107,9 @@ def _main():
     print(f"Start {start} Goal {goal}")
 
     path, angles, actions = astar(occ, start, goal, base.max_qdot, base.dt)
-    print(path)
-    print(angles)
-    print(actions)
+    # print(path)
+    # print(angles)
+    # print(actions)
 
     frames = []
     done = False
