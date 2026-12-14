@@ -22,7 +22,9 @@ def _sdf45(occ):
 
 
 def _config(cell):
-    return (-np.pi + (np.asarray(cell, dtype=np.float32) + 0.5) * DELTA).astype(np.float32)
+    index = np.asarray(cell, dtype=np.float32)
+
+    return (-np.pi + (index + 0.5) * DELTA).astype(np.float32)
 
 
 def _main():

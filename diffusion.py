@@ -29,7 +29,8 @@ ALPHA_BARS = torch.cumprod(ALPHAS, dim=0)
 
 def _time(t, dim=64):
     half = dim // 2
-    freqs = torch.exp(-math.log(10000.0) * torch.arange(half, device=t.device) / half)
+    index = torch.arange(half, device=t.device)
+    freqs = torch.exp(-math.log(10000.0) * index / half)
     args = t.float()[:, None] * freqs[None]
 
     return torch.cat([torch.sin(args), torch.cos(args)], dim=1)
@@ -90,16 +91,26 @@ class TrajectoryDiffusion(nn.Module):
     def forward(self, x, cond, endpoints, t):
         f = F.gelu(self._cnn_1(F.gelu(self._cnn_0(cond))))
         grid = torch.stack([x[..., 1], x[..., 0]], dim=-1)[:, :, None, :]
-        local = F.grid_sample(f, grid, align_corners=False, padding_mode='border')
-        sdf = F.grid_sample(cond[:, :1], grid, align_corners=False, padding_mode='border')
+        local = F.grid_sample(
+            f, grid, align_corners=False, padding_mode='border'
+        )
+        sdf = F.grid_sample(
+            cond[:, :1], grid, align_corners=False, padding_mode='border'
+        )
 
         c = torch.cat(
-            [self._map(f.mean((2, 3))), self._end(endpoints), self._time(_time(t))],
+            [
+                self._map(f.mean((2, 3))),
+                self._end(endpoints),
+                self._time(_time(t)),
+            ],
             dim=1,
         )
         c = self._cond(c)
 
-        h = torch.cat([x.transpose(1, 2), local.squeeze(-1), sdf.squeeze(-1)], dim=1)
+        h = torch.cat(
+            [x.transpose(1, 2), local.squeeze(-1), sdf.squeeze(-1)], dim=1
+        )
         h = self._in(h)
         for block in self._blocks:
             h = block(h, c)
@@ -112,11 +123,14 @@ def sample(model, cond, endpoints, start, goal, steps=STEPS):
     x = torch.randn(len(start), T, 2, device=start.device)
 
     for step in reversed(range(steps)):
-        t = torch.full((len(start),), step, device=start.device, dtype=torch.long)
+        t = torch.full(
+            (len(start),), step, device=start.device, dtype=torch.long
+        )
         eps = model(x, cond, endpoints, t)
         alpha = ALPHAS[step]
         alpha_bar = ALPHA_BARS[step]
-        mean = (x - (1.0 - alpha) / (1.0 - alpha_bar).sqrt() * eps) / alpha.sqrt()
+        scale = (1.0 - alpha) / (1.0 - alpha_bar).sqrt()
+        mean = (x - scale * eps) / alpha.sqrt()
         if step > 0:
             prev = ALPHA_BARS[step - 1]
             sigma = ((1.0 - prev) / (1.0 - alpha_bar) * (1.0 - alpha)).sqrt()

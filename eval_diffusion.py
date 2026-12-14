@@ -29,8 +29,10 @@ def _signed(occ):
 def _dense(path, k=8):
     t = np.linspace(0.0, 1.0, len(path))
     td = np.linspace(0.0, 1.0, (len(path) - 1) * k + 1)
+    x = np.interp(td, t, path[:, 0])
+    y = np.interp(td, t, path[:, 1])
 
-    return np.stack([np.interp(td, t, path[:, 0]), np.interp(td, t, path[:, 1])], axis=1)
+    return np.stack([x, y], axis=1)
 
 
 def _repair(path, phi, margin=MARGIN, iters=ITERS):
@@ -39,14 +41,20 @@ def _repair(path, phi, margin=MARGIN, iters=ITERS):
 
     for _ in range(iters):
         coords = (out + np.pi) / DELTA - 0.5
-        value = map_coordinates(phi, [coords[:, 0], coords[:, 1]], order=1, mode='nearest')
+        value = map_coordinates(
+            phi, [coords[:, 0], coords[:, 1]], order=1, mode='nearest'
+        )
         push = np.clip(margin - value, 0.0, None)
         if push.max() <= 1e-4:
             break
         grad = np.stack(
             [
-                map_coordinates(gy, [coords[:, 0], coords[:, 1]], order=1, mode='nearest'),
-                map_coordinates(gx, [coords[:, 0], coords[:, 1]], order=1, mode='nearest'),
+                map_coordinates(
+                    gy, [coords[:, 0], coords[:, 1]], order=1, mode='nearest'
+                ),
+                map_coordinates(
+                    gx, [coords[:, 0], coords[:, 1]], order=1, mode='nearest'
+                ),
             ],
             axis=1,
         )
@@ -77,7 +85,9 @@ def _splice(path, task, grid):
         if task.is_motion_valid(a, b):
             out.append(b)
             continue
-        cells = grid_module.astar(grid, tuple(grid['to_index'](a)), tuple(grid['to_index'](b)))
+        cells = grid_module.astar(
+            grid, tuple(grid['to_index'](a)), tuple(grid['to_index'](b))
+        )
         if not cells:
             return None
         out.extend(grid['to_config'](np.asarray(cells, dtype=float))[1:])
@@ -141,8 +151,10 @@ def _named_set():
 
 
 def _plans(model, tasks, maps, occs, grids, device, samples=SAMPLES):
-    start = torch.tensor(np.stack([t.q_start for t in tasks]), dtype=torch.float32, device=device)
-    goal = torch.tensor(np.stack([t.q_goal for t in tasks]), dtype=torch.float32, device=device)
+    start = np.stack([t.q_start for t in tasks])
+    start = torch.tensor(start, dtype=torch.float32, device=device)
+    goal = np.stack([t.q_goal for t in tasks])
+    goal = torch.tensor(goal, dtype=torch.float32, device=device)
     sdf45 = torch.tensor(maps, dtype=torch.float32, device=device)
     cond = diff.condition(sdf45, start, goal)
     endpoints = torch.cat([start / diff.PI, goal / diff.PI], dim=1)
@@ -150,8 +162,8 @@ def _plans(model, tasks, maps, occs, grids, device, samples=SAMPLES):
 
     paths = [[] for _ in tasks]
     for _ in range(samples):
-        angles = diff.sample(model, cond, endpoints, start, goal).cpu().numpy()
-        for k, path in enumerate(angles):
+        angles = diff.sample(model, cond, endpoints, start, goal)
+        for k, path in enumerate(angles.cpu().numpy()):
             paths[k].append(path)
 
     plans = []
@@ -170,7 +182,8 @@ def _plans(model, tasks, maps, occs, grids, device, samples=SAMPLES):
         plans.append(scoring.Plan(path, solver='diffusion'))
         source.append(tag)
 
-    count = {label: source.count(label) for label in ('raw', 'repair', 'splice', 'reference')}
+    labels = ('raw', 'repair', 'splice', 'reference')
+    count = {label: source.count(label) for label in labels}
     count['raw_any'] = raw_any
 
     return plans, source, count
@@ -181,7 +194,8 @@ def _report(label, plans, tasks, count=None):
     agg = result['aggregate']
     ratio = result['optimality_ratio']
     print(
-        f'{label:<10} validity {agg["validity"]:.3f}  success {agg["success"]:.3f}  '
+        f'{label:<10} validity {agg["validity"]:.3f}  '
+        f'success {agg["success"]:.3f}  '
         f'ratio {agg["optimality_ratio"]:.3f} (max {ratio.max():.3f})  '
         f'endpoint {agg["endpoint_error"]:.2e}  n {agg["n_plans"]}'
     )
@@ -192,8 +206,13 @@ def _report(label, plans, tasks, count=None):
 
 
 def _baselines(tasks):
-    reference = [scoring.Plan(t.reference_path(), solver='reference') for t in tasks]
-    straight = [scoring.Plan(np.stack([t.q_start, t.q_goal]), solver='straight') for t in tasks]
+    reference = [
+        scoring.Plan(t.reference_path(), solver='reference') for t in tasks
+    ]
+    straight = [
+        scoring.Plan(np.stack([t.q_start, t.q_goal]), solver='straight')
+        for t in tasks
+    ]
 
     return reference, straight
 

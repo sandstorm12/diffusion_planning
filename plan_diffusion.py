@@ -36,12 +36,17 @@ def _main():
     model.eval()
 
     maps = _sdf45(base.cspace.occ)[None]
-    plans, source, _ = ev._plans(model, [task], maps, [base.cspace.occ], [grid], 'cuda', SAMPLES)
+    plans, source, _ = ev._plans(
+        model, [task], maps, [base.cspace.occ], [grid], 'cuda', SAMPLES
+    )
     waypoints = plans[0].waypoints
     path = _densify(waypoints, base.max_qdot * base.dt)
     actions = np.diff(path, axis=0) / (base.max_qdot * base.dt)
 
-    print(f'Source {source[0]} Valid {task.path_free(waypoints)} Steps {len(actions)}')
+    print(
+        f'Source {source[0]} Valid {task.path_free(waypoints)} '
+        f'Steps {len(actions)}'
+    )
     print(f'Max action {np.abs(actions).max():.3f}')
 
     frames = []

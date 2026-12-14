@@ -16,8 +16,9 @@ SEED = 0
 
 def _load():
     raw = np.load('./cache/diff_data.npz')
+    keys = ('angles', 'start', 'goal', 'sdf45')
 
-    return {key: torch.from_numpy(raw[key]) for key in ('angles', 'start', 'goal', 'sdf45')}
+    return {key: torch.from_numpy(raw[key]) for key in keys}
 
 
 def _batch(data, idx, device):
@@ -76,7 +77,10 @@ def _main():
             with torch.no_grad():
                 val_loss = _noise_loss(model, *_batch(data, val_idx, device))
             model.train()
-            print(f'step {step}  loss {loss.item():.4f}  val {val_loss.item():.4f}')
+            print(
+                f'step {step}  loss {loss.item():.4f}  '
+                f'val {val_loss.item():.4f}'
+            )
 
     torch.save(model.state_dict(), './cache/diff_model.pt')
 
