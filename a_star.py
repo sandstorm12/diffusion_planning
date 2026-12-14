@@ -1,71 +1,96 @@
-import heapq, numpy as np
+import heapq
+import numpy as np
 
+from PIL import Image
+from env import layouts
 from env import env as env_module
 
 
-ENV_ID = "ArmPlan-v0"
-DIRS = [(1,0,1.0), (-1,0,1.0), (0,1,1.0), (0,-1,1.0),
-        (1,1,2**.5), (1,-1,2**.5), (-1,1,2**.5), (-1,-1,2**.5)]
+ENV_ID = 'ArmPlan-v0'
+DIRS = [(1, 0, 1.0), (-1, 0, 1.0), (0, 1, 1.0), (0, -1, 1.0),
+        (1, 1, 2**.5), (1, -1, 2**.5), (-1, 1, 2**.5), (-1, -1, 2**.5)]
 
 
-def astar(occ, start, goal):
-    """occ: bool (n,n) True=collision. start/goal: (i,j). Returns (M,2) index path or None."""
-    n = occ.shape[0]
-    free = ~occ
-    if not free[start] or not free[goal]:
-        return None
-    def h(i, j):                                   # octile, admissible for sqrt(2) diagonals
-        dx, dy = abs(i - goal[0]), abs(j - goal[1])
-        return max(dx, dy) + (2**.5 - 1) * min(dx, dy)
-    g = {start: 0.0}
-    came = {}
-    pq = [(h(*start), 0.0, start)]
-    while pq:
-        _, gu, u = heapq.heappop(pq)
-        if u == goal:
-            break
-        if gu > g.get(u, np.inf):
+def _octile(node, goal):
+    dx = abs(node[0] - goal[0])
+    dy = abs(node[1] - goal[1])
+
+    return max(dx, dy) + (2**.5 - 1) * min(dx, dy)
+
+
+def _neighbours(node, n, free):
+    i, j = node
+    for di, dj, cost in DIRS:
+        a, b = i + di, j + dj
+        if not (0 <= a < n and 0 <= b < n) or not free[a, b]:
             continue
-        i, j = u
-        for di, dj, w in DIRS:
-            a, b = i + di, j + dj
-            if not (0 <= a < n and 0 <= b < n) or not free[a, b]:
-                continue
-            if di and dj and not (free[i + di, j] and free[i, j + dj]):
-                continue                            # no corner cutting
-            ng = gu + w
-            if ng < g.get((a, b), np.inf):
-                g[(a, b)] = ng
-                came[(a, b)] = u
-                heapq.heappush(pq, (ng + h(a, b), ng, (a, b)))
-    if goal not in g:
-        return None
+        if di and dj and not (free[i + di, j] and free[i, j + dj]):
+            continue
+        yield (a, b), cost
+
+
+def _reconstruct(came, start, goal):
     path = [goal]
     while path[-1] != start:
         path.append(came[path[-1]])
+
     return np.array(path[::-1])
 
 
-def make_env(layout: str, seed: int, render_mode, max_steps):
-    """Build the environment the way a user does, and say which path was used."""
-    kwargs = {"layout": layout, "seed": int(seed), "render_mode": render_mode}
+def _angles(index, n):
+    delta = 2.0 * np.pi / n
+
+    return -np.pi + (np.asarray(index, dtype=float) + 0.5) * delta
+
+
+def astar(occ, start, goal, max_qdot, dt):
+    n = occ.shape[0]
+    free = ~occ
+    if not free[start] or not free[goal]:
+        return None, None, None
+
+    g = {start: 0.0}
+    came = {}
+    pq = [(_octile(start, goal), 0.0, start)]
+    while pq:
+        _, gu, node = heapq.heappop(pq)
+        if node == goal:
+            path = _reconstruct(came, start, goal)
+            angles = _angles(path, n)
+            return path, angles, np.diff(angles, axis=0) / (max_qdot * dt)
+        if gu > g.get(node, np.inf):
+            continue
+
+        for nxt, cost in _neighbours(node, n, free):
+            ng = gu + cost
+            if ng < g.get(nxt, np.inf):
+                g[nxt] = ng
+                came[nxt] = node
+                heapq.heappush(pq, (ng + _octile(nxt, goal), ng, nxt))
+
+    return None, None, None
+
+
+def make_env(layout, seed, render_mode, max_steps):
+    kwargs = {'layout': layout, 'seed': int(seed), 'render_mode': render_mode}
     if env_module.gym is None:
         if max_steps is not None:
-            kwargs["max_episode_steps"] = int(max_steps)
-        return env_module.ArmPlanEnv(**kwargs), "ArmPlanEnv()"
+            kwargs['max_episode_steps'] = int(max_steps)
+        return env_module.ArmPlanEnv(**kwargs), 'ArmPlanEnv()'
 
-    # ``gym.make`` consumes ``max_episode_steps`` itself (it would wrap the env
-    # in a TimeLimit, and this env already truncates on its own budget), so the
-    # override is applied to the environment attribute afterwards.
     env = env_module.gym.make(ENV_ID, **kwargs)
     if max_steps is not None:
         env.unwrapped.max_episode_steps = int(max_steps)
-    return env, f"gym.make({ENV_ID!r})"
+
+    return env, f'gym.make({ENV_ID!r})'
 
 
-
-if __name__ == "__main__":
-    env, _ = make_env("elbowflip", 47, "human", None)
+def _main():
+    layouts.LAYOUTS['custom'] = [
+        [(0.5, 0.5), (0.8, 0.5), (0.8, 0.8), (0.5, 0.8)],
+        [(-0.5, -0.5), (-0.8, -0.5), (-0.8, -0.8), (-0.5, -0.8)],
+    ]
+    env, _ = make_env('custom', 132, 'rgb_array', None)
 
     obs, info = env.reset()
 
@@ -73,14 +98,29 @@ if __name__ == "__main__":
     cs = base.cspace
     occ = cs.occ
 
-    print(info)
+    start = info['start']
+    goal = info['goal']
 
-    # astar(occ, )
+    print(f"Start {start} Goal {goal}")
 
-    # done = False
-    # while not done:
-    #     env.render()
-    #     action = env.action_space.sample()
-    #     obs, reward, terminated, truncated, info = env.step(action)
+    path, angles, actions = astar(occ, start, goal, base.max_qdot, base.dt)
+    print(path)
+    print(angles)
+    print(actions)
 
-    #     done = terminated or truncated
+    frames = []
+    done = False
+    for action in actions:
+        frames.append(Image.fromarray(env.render()))
+        obs, reward, terminated, truncated, info = env.step(action)
+
+        done = terminated or truncated
+        if done:
+            break
+
+    frames[0].save('a_star.gif', save_all=True, append_images=frames[1:],
+                   duration=50, loop=0)
+
+
+if __name__ == '__main__':
+    _main()
