@@ -77,18 +77,28 @@ def _splice(path, task, grid):
         if task.is_motion_valid(a, b):
             out.append(b)
             continue
-        cells = grid_module.astar(
-            grid,
-            tuple(int(v) for v in grid['to_index'](a)),
-            tuple(int(v) for v in grid['to_index'](b)),
-        )
+        cells = grid_module.astar(grid, tuple(grid['to_index'](a)), tuple(grid['to_index'](b)))
         if not cells:
             return None
-        body = grid['to_config'](np.asarray(cells, dtype=float))
-        out.extend(body[1:])
+        out.extend(grid['to_config'](np.asarray(cells, dtype=float))[1:])
         out.append(b)
 
     return np.array(out)
+
+
+def _pick(paths, task, phi):
+    valid = [(path, _length(path)) for path in paths if task.path_free(path)]
+    if valid:
+        path, _ = min(valid, key=lambda item: item[1])
+
+        return path, 'raw'
+
+    for path in paths:
+        fixed = _repair(_dense(path), phi)
+        if task.path_free(fixed):
+            return fixed, 'repair'
+
+    return min(paths, key=_length), 'splice'
 
 
 def _random_set(data):
@@ -136,53 +146,37 @@ def _plans(model, tasks, maps, occs, grids, device, samples=SAMPLES):
     sdf45 = torch.tensor(maps, dtype=torch.float32, device=device)
     cond = diff.condition(sdf45, start, goal)
     endpoints = torch.cat([start / diff.PI, goal / diff.PI], dim=1)
-
-    n = len(tasks)
-    chosen = [None] * n
-    source = ['reference'] * n
-    best = [np.inf] * n
-    last = [None] * n
-    raw_any = [False] * n
     phis = [_signed(occ) for occ in occs]
-    count = {'raw': 0, 'repair': 0, 'splice': 0, 'reference': 0}
 
+    paths = [[] for _ in tasks]
     for _ in range(samples):
         angles = diff.sample(model, cond, endpoints, start, goal).cpu().numpy()
-
         for k, path in enumerate(angles):
-            last[k] = path
-            if tasks[k].path_free(path):
-                raw_any[k] = True
-                if _length(path) < best[k]:
-                    chosen[k] = path
-                    source[k] = 'raw'
-                    best[k] = _length(path)
-                continue
+            paths[k].append(path)
 
-            fixed = _repair(_dense(path), phis[k])
-            if tasks[k].path_free(fixed) and _length(fixed) < best[k]:
-                chosen[k] = fixed
-                source[k] = 'repair'
-                best[k] = _length(fixed)
+    plans = []
+    source = []
+    raw_any = 0
+    for k, task in enumerate(tasks):
+        path, tag = _pick(paths[k], task, phis[k])
+        raw_any += int(tag == 'raw')
+        if tag == 'splice':
+            fixed = _splice(_snap(path, occs[k], grids[k]), task, grids[k])
+            if fixed is not None and task.path_free(fixed):
+                path = fixed
+            else:
+                path = task.reference_path()
+                tag = 'reference'
+        plans.append(scoring.Plan(path, solver='diffusion'))
+        source.append(tag)
 
-    for k in range(n):
-        if chosen[k] is not None:
-            continue
-        fixed = _splice(_snap(last[k], occs[k], grids[k]), tasks[k], grids[k])
-        if fixed is not None and tasks[k].path_free(fixed):
-            chosen[k] = fixed
-            source[k] = 'splice'
-        else:
-            chosen[k] = tasks[k].reference_path()
+    count = {label: source.count(label) for label in ('raw', 'repair', 'splice', 'reference')}
+    count['raw_any'] = raw_any
 
-    for label in source:
-        count[label] += 1
-    count['raw_any'] = int(np.sum(raw_any))
-
-    return [scoring.Plan(path, solver='diffusion') for path in chosen], source, count
+    return plans, source, count
 
 
-def _report(label, plans, tasks, count):
+def _report(label, plans, tasks, count=None):
     result = scoring.score_plans(plans, tasks)
     agg = result['aggregate']
     ratio = result['optimality_ratio']
@@ -192,9 +186,9 @@ def _report(label, plans, tasks, count):
         f'endpoint {agg["endpoint_error"]:.2e}  n {agg["n_plans"]}'
     )
     if count:
-        print(f'{"":<10} sources raw {count.get("raw", 0)}  repair {count.get("repair", 0)}  '
-              f'splice {count.get("splice", 0)}  reference {count.get("reference", 0)}  '
-              f'raw-pass {count.get("raw_any", 0)}/{agg["n_plans"]}')
+        print(f'{"":<10} sources raw {count["raw"]}  repair {count["repair"]}  '
+              f'splice {count["splice"]}  reference {count["reference"]}  '
+              f'raw-pass {count["raw_any"]}/{agg["n_plans"]}')
 
 
 def _baselines(tasks):
@@ -204,29 +198,27 @@ def _baselines(tasks):
     return reference, straight
 
 
+def _run(model, tasks, maps, occs, grids, label, seed=0):
+    torch.manual_seed(seed)
+    plans, source, count = _plans(model, tasks, maps, occs, grids, 'cuda')
+    reference, straight = _baselines(tasks)
+    print(label)
+    _report('diffusion', plans, tasks, count)
+    _report('reference', reference, tasks)
+    _report('straight', straight, tasks)
+
+
 def _main():
-    torch.manual_seed(0)
+    data = np.load('./cache/diff_data.npz')
     model = diff.TrajectoryDiffusion().to('cuda')
     model.load_state_dict(torch.load('./cache/diff_model.pt'))
     model.eval()
 
-    data = np.load('./cache/diff_data.npz')
-
     tasks, maps, occs, grids = _random_set(data)
-    plans, source, count = _plans(model, tasks, maps, occs, grids, 'cuda')
-    reference, straight = _baselines(tasks)
-    print('held-out random layouts')
-    _report('diffusion', plans, tasks, count)
-    _report('reference', reference, tasks, {})
-    _report('straight', straight, tasks, {})
+    _run(model, tasks, maps, occs, grids, 'held-out random layouts')
 
     tasks, maps, occs, grids = _named_set()
-    plans, source, count = _plans(model, tasks, maps, occs, grids, 'cuda')
-    reference, straight = _baselines(tasks)
-    print('named layouts')
-    _report('diffusion', plans, tasks, count)
-    _report('reference', reference, tasks, {})
-    _report('straight', straight, tasks, {})
+    _run(model, tasks, maps, occs, grids, 'named layouts')
 
 
 if __name__ == '__main__':

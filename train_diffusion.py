@@ -1,9 +1,9 @@
-import numpy as np
 import torch
-import torch.nn.functional as F
-from tqdm import tqdm
-
+import numpy as np
 import diffusion as diff
+import torch.nn.functional as F
+
+from tqdm import tqdm
 
 
 TRAIN = 800

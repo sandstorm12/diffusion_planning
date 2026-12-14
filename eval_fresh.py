@@ -1,12 +1,11 @@
-import numpy as np
 import torch
-from tqdm import tqdm
-
+import numpy as np
 import diffusion as diff
 import eval_diffusion as ev
+from tqdm import tqdm
 from prepare_data import _sdf45
-from env import dataset, layouts, scoring
 from env import task as task_module
+from env import dataset, layouts
 
 
 START = 1000
@@ -28,19 +27,12 @@ def _fresh_set():
 
 
 def _main():
-    torch.manual_seed(1)
     model = diff.TrajectoryDiffusion().to('cuda')
     model.load_state_dict(torch.load('./cache/diff_model.pt'))
     model.eval()
 
     tasks, maps, occs, grids = _fresh_set()
-    plans, source, count = ev._plans(model, tasks, maps, occs, grids, 'cuda')
-    reference = [scoring.Plan(t.reference_path(), solver='reference') for t in tasks]
-    straight = [scoring.Plan(np.stack([t.q_start, t.q_goal]), solver='straight') for t in tasks]
-    print('fresh unseen layouts')
-    ev._report('diffusion', plans, tasks, count)
-    ev._report('reference', reference, tasks, {})
-    ev._report('straight', straight, tasks, {})
+    ev._run(model, tasks, maps, occs, grids, 'fresh unseen layouts', seed=1)
 
 
 if __name__ == '__main__':

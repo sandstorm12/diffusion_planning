@@ -1,11 +1,10 @@
-import pickle
-
 import lmdb
+import pickle
 import numpy as np
-from scipy import ndimage
-from tqdm import tqdm
 
+from tqdm import tqdm
 from env import reference
+from scipy import ndimage
 
 
 N = 360
