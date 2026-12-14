@@ -133,7 +133,7 @@ endobj
 endobj
 17 0 obj
 <<
-/Author (Hamid) /CreationDate (D:20261214015533-07'00') /Creator (\(unspecified\)) /Keywords () /ModDate (D:20261214015533-07'00') /Producer (ReportLab PDF Library - \(opensource\)) 
+/Author (Clarisse) /CreationDate (D:20261214015748-07'00') /Creator (\(unspecified\)) /Keywords () /ModDate (D:20261214015748-07'00') /Producer (ReportLab PDF Library - \(opensource\)) 
   /Subject (\(unspecified\)) /Title (Diffusion-Based Motion Planning for a Two-Link Manipulator) /Trapped /False
 >>
 endobj
@@ -144,10 +144,10 @@ endobj
 endobj
 19 0 obj
 <<
-/Filter [ /ASCII85Decode /FlateDecode ] /Length 315
+/Filter [ /ASCII85Decode /FlateDecode ] /Length 295
 >>
 stream
-Gas2Dd7V;1(kqGU'^)cZlge\2D/[HG?>QiSI"8`7-+]tBG)C3Vo%Sc=O?arO*7"?c623fp+'N'K0J<_XTk[DmUei#cWTYoPSUq<5jJ1[F)EVIq8[^$bYuj?#Lj-G05Z^e.:tHl&pGGl/bH]:.VUkrdY5)3I+Lu&i8l-QuV$rRXg=5f+2k?MAFC-&nm0<U+m\HsB[R&_0BW-u0[P@Je>*$/HRb..&&"WSdoTr/3hb4h_L]J>`"J?&?n\&hbO_adaf]CWgdsAINGuBDfCYgSnS)KR+**?9tWdXFbV)OK&0)p]j!H&u&q?!L5C"W~>endstream
+Gas2DbAP3?&4Q?mMS!u2`aLRoA"0>u,uPrW"#Rh0XUQjWeDDo%>ACaJOH?t.]&s>#$]!/Y*eB<hH:K(ffmuO7+SU,GfiL(-g,*2+1ClfGEsHW_W6=lPAHb(<5H8%B*['>`+62c<e1AdcK;ssUOKk&Grc]4^:G(lQ#;m+9Gspe!dri.A34mnC8RHFUfC6Rq:t?Q>UN7I`o%U;?`dTK2r1L.e]FF/kr125B-S[^=WK;ocPQ[-\MaE=[ns;Xf1JKnfVuKBt$,"f$4hbVP8tNg9YPuM-,2uB9Z6'qV?nM~>endstream
 endobj
 20 0 obj
 <<
@@ -211,18 +211,18 @@ xref
 0000107390 00000 n 
 0000107586 00000 n 
 0000107656 00000 n 
-0000107974 00000 n 
-0000108073 00000 n 
-0000108479 00000 n 
-0000111173 00000 n 
-0000113911 00000 n 
-0000115933 00000 n 
-0000117245 00000 n 
-0000119588 00000 n 
+0000107977 00000 n 
+0000108076 00000 n 
+0000108462 00000 n 
+0000111156 00000 n 
+0000113894 00000 n 
+0000115916 00000 n 
+0000117228 00000 n 
+0000119571 00000 n 
 trailer
 <<
 /ID 
-[<5bae191d395ed2a378bf7f61098c57f4><5bae191d395ed2a378bf7f61098c57f4>]
+[<d792f92aff0578c2d58ca48c5b3740ad><d792f92aff0578c2d58ca48c5b3740ad>]
 % ReportLab generated PDF document -- digest (opensource)
 
 /Info 17 0 R
@@ -230,5 +230,5 @@ trailer
 /Size 26
 >>
 startxref
-121109
+121092
 %%EOF
