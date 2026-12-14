@@ -1,5 +1,7 @@
 # Outputs
 *.gif
+*.pt
+*.pth
 dataset/
 cache/
 
