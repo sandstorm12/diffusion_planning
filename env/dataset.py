@@ -22,7 +22,12 @@ def seed_sequence(layout, split, seed):
 
 
 def _largest_component(occ):
-    labels, count = ndimage.label(~occ, structure=np.ones((3, 3), dtype=int))
+    occ = np.asarray(occ, dtype=bool)
+    n = int(occ.shape[0])
+    tiles = np.tile(occ, (3, 3))
+    labels, _ = ndimage.label(~tiles, structure=np.ones((3, 3), dtype=int))
+    labels = labels[n:2 * n, n:2 * n]
+    count = int(labels.max())
     if count <= 1:
         return labels, None
 
@@ -68,7 +73,7 @@ def _admit(grid, polygons, labels, biggest, q_start, q_goal, query_id, layout):
     if not _in_component(grid, labels, biggest, q_start, q_goal):
         return None
 
-    separation = float(np.linalg.norm(q_goal - q_start))
+    separation = float(np.linalg.norm(grid_module.wrap(q_goal - q_start)))
     if not MIN_SEPARATION <= separation <= MAX_SEPARATION:
         return None
 

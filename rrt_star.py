@@ -3,6 +3,7 @@ import numpy as np
 from PIL import Image
 from env import layouts
 from env import env as env_module
+from env import grid as grid_module
 from env.reference import polyline_length
 
 
@@ -15,13 +16,15 @@ SEED = 0
 
 
 def _nearest(nodes, q):
-    distances = np.linalg.norm(nodes - q, axis=1)
+    distances = np.linalg.norm(grid_module.wrap(nodes - q), axis=1)
 
     return int(np.argmin(distances))
 
 
 def _near(nodes, q, radius):
-    return np.flatnonzero(np.linalg.norm(nodes - q, axis=1) <= radius)
+    distances = np.linalg.norm(grid_module.wrap(nodes - q), axis=1)
+
+    return np.flatnonzero(distances <= radius)
 
 
 def _best_parent(task, nodes, near, q_new, costs):
@@ -114,6 +117,7 @@ def rrt_star(task, max_qdot, dt):
         return None, None, None
 
     angles = _shortest(nodes, parents, goals, q_goal)
+    angles = np.unwrap(angles, axis=0, period=2.0 * np.pi)
     return task.cspace.to_index(angles), angles, np.diff(angles, axis=0) / (max_qdot * dt)
 
 

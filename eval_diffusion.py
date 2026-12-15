@@ -153,7 +153,7 @@ def _named_set():
 def _plans(model, tasks, maps, occs, grids, device, samples=SAMPLES):
     start = np.stack([t.q_start for t in tasks])
     start = torch.tensor(start, dtype=torch.float32, device=device)
-    goal = np.stack([t.q_goal for t in tasks])
+    goal = np.stack([grid_module.lift(t.q_start, t.q_goal) for t in tasks])
     goal = torch.tensor(goal, dtype=torch.float32, device=device)
     sdf45 = torch.tensor(maps, dtype=torch.float32, device=device)
     cond = diff.condition(sdf45, start, goal)

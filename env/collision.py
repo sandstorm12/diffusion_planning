@@ -182,6 +182,7 @@ def path_free(qs, polygons, step_deg=0.2):
     step = np.deg2rad(float(step_deg))
     for k in range(len(qs) - 1):
         dq = qs[k + 1] - qs[k]
+        dq = (dq + np.pi) % (2.0 * np.pi) - np.pi
         n = max(1, int(np.ceil(float(np.max(np.abs(dq))) / step)))
         t = np.linspace(0.0, 1.0, n + 1)[:, None]
         samples = qs[k][None, :] + t * dq[None, :]

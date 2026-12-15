@@ -41,8 +41,8 @@ def _main():
                 txn.get(f'{key:05d}'.encode())
             )
             angles[key] = reference.resample(raw, 32)
-            starts[key] = _config(start)
-            goals[key] = _config(goal)
+            starts[key] = raw[0]
+            goals[key] = raw[-1]
             maps[key] = _sdf45(occ)
             cells[key, 0] = start
             cells[key, 1] = goal

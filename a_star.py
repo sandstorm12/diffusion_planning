@@ -21,10 +21,10 @@ def _octile(node, goal):
 def _neighbours(node, n, free):
     i, j = node
     for di, dj, cost in DIRS:
-        a, b = i + di, j + dj
-        if not (0 <= a < n and 0 <= b < n) or not free[a, b]:
+        a, b = (i + di) % n, (j + dj) % n
+        if not free[a, b]:
             continue
-        if di and dj and not (free[i + di, j] and free[i, j + dj]):
+        if di and dj and not (free[(i + di) % n, j] and free[i, (j + dj) % n]):
             continue
         yield (a, b), cost
 
@@ -57,6 +57,7 @@ def astar(occ, start, goal, max_qdot, dt):
         if node == goal:
             path = _reconstruct(came, start, goal)
             angles = _angles(path, n)
+            angles = np.unwrap(angles, axis=0, period=2.0 * np.pi)
             return path, angles, np.diff(angles, axis=0) / (max_qdot * dt)
         if gu > g.get(node, np.inf):
             continue
