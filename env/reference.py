@@ -106,7 +106,9 @@ def _grid_path(task, grid):
         return np.stack([q_start, q_goal])
 
     body = grid['to_config'](np.asarray(cells, dtype=float))
-    return np.vstack([q_start[None], body, q_goal[None]])
+    path = np.vstack([q_start[None], body, q_goal[None]])
+
+    return np.unwrap(path, axis=0, period=2.0 * np.pi)
 
 
 def _drop_repeats(path):

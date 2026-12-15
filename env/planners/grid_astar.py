@@ -29,6 +29,7 @@ class AStarPlanner:
                     np.asarray(task.q_goal, dtype=float)[None],
                 ]
             )
+            waypoints = np.unwrap(waypoints, axis=0, period=2.0 * np.pi)
         else:
             waypoints = np.stack(
                 [

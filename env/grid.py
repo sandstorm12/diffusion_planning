@@ -19,17 +19,6 @@ _DIRS = (
 )
 
 
-def _neighbour_table(width):
-    table = []
-    for dr, dc, cost in _DIRS:
-        if dr != 0 and dc != 0:
-            table.append((dr * width + dc, cost, dr * width, dc))
-        else:
-            table.append((dr * width + dc, cost, 0, 0))
-
-    return table
-
-
 def cell_centers(n=GRID_N):
     n = int(n)
     if n <= 0:
@@ -42,13 +31,7 @@ class _GridCache:
     def __init__(self, occ):
         self.occ = occ
         self.n = int(occ.shape[0])
-        self.width = self.n + 2
         self.theta = cell_centers(self.n)
-
-        padded = np.zeros((self.n + 2, self.n + 2), dtype=bool)
-        padded[1:-1, 1:-1] = ~occ
-        self.padded = padded.tobytes()
-        self.neighbours = _neighbour_table(self.width)
         self.free_flat = np.flatnonzero(~occ.ravel()).astype(np.int64)
         self.clearance = None
 
@@ -66,11 +49,22 @@ def _cache_for(occ):
     return entry
 
 
+def wrap(q):
+    return (np.asarray(q, dtype=float) + np.pi) % (2.0 * np.pi) - np.pi
+
+
+def lift(q_start, q_goal):
+    q_start = np.asarray(q_start, dtype=float)
+    q_goal = np.asarray(q_goal, dtype=float)
+
+    return q_start + wrap(q_goal - q_start)
+
+
 def to_index(q, n=GRID_N):
     n = int(n)
     delta = 2.0 * np.pi / n
     q = np.asarray(q, dtype=float)
-    idx = np.floor((q + np.pi) / delta).astype(np.int64)
+    idx = np.floor((wrap(q) + np.pi) / delta).astype(np.int64)
 
     return np.clip(idx, 0, n - 1)
 
@@ -144,25 +138,26 @@ def sample_free(grid, count=1, rng=None, jitter=0.5):
     return q[0] if count == 1 else q
 
 
-def _octile(node, width, gx, gy, octile):
-    dr = abs(node // width - gx)
-    dc = abs(node % width - gy)
+def _octile(node, goal, n, octile):
+    dr = abs(int(node[0]) - int(goal[0]))
+    dc = abs(int(node[1]) - int(goal[1]))
+    dr = min(dr, n - dr)
+    dc = min(dc, n - dc)
 
-    return (dr + dc) + octile * min(dr, dc)
+    return max(dr, dc) + octile * min(dr, dc)
 
 
-def _search(entry, si, gi):
-    width = entry.width
-    free = entry.padded
-
-    g_score = np.full(width * width, np.inf)
-    came_from = np.full(width * width, -1, dtype=np.int64)
-    closed = np.zeros(width * width, dtype=bool)
+def _search(occ, start, goal):
+    n = int(occ.shape[0])
+    free = ~occ
+    g_score = np.full(n * n, np.inf)
+    came_from = np.full(n * n, -1, dtype=np.int64)
+    closed = np.zeros(n * n, dtype=bool)
+    si = int(start[0]) * n + int(start[1])
+    gi = int(goal[0]) * n + int(goal[1])
     g_score[si] = 0.0
 
-    gx, gy = gi // width, gi % width
     octile = _SQRT2 - 1.0
-
     heap = [(0.0, 0.0, si)]
     push = heapq.heappush
     pop = heapq.heappop
@@ -175,50 +170,48 @@ def _search(entry, si, gi):
         if current == gi:
             return came_from, True
 
+        r, c = divmod(current, n)
         current_g = g_score[current]
-        for offset, cost, corner_a, corner_b in entry.neighbours:
-            nb = current + offset
-            if not free[nb]:
+        for dr, dc, cost in _DIRS:
+            a = (r + dr) % n
+            b = (c + dc) % n
+            if not free[a, b]:
                 continue
-            if corner_a and (not free[current + corner_a] or not free[current + corner_b]):
-                continue
+            if dr and dc:
+                if not free[(r + dr) % n, c] or not free[r, (c + dc) % n]:
+                    continue
+            nb = a * n + b
             tentative = current_g + cost
             if tentative < g_score[nb]:
                 g_score[nb] = tentative
                 came_from[nb] = current
-                push(heap, (tentative + _octile(nb, width, gx, gy, octile), -tentative, nb))
+                h = _octile((a, b), goal, n, octile)
+                push(heap, (tentative + h, -tentative, nb))
 
     return came_from, False
 
 
-def _reconstruct(gi, came_from, width):
-    path = []
-    node = gi
-    while node != -1:
-        path.append((node // width - 1, node % width - 1))
-        node = int(came_from[node])
-
-    return path[::-1]
-
-
 def astar(grid, start, goal):
     occ = np.asarray(grid['occ'])
-    entry = _cache_for(occ)
-    width = entry.width
-    free = entry.padded
-
-    si = (int(start[0]) + 1) * width + (int(start[1]) + 1)
-    gi = (int(goal[0]) + 1) * width + (int(goal[1]) + 1)
-    if not free[si] or not free[gi]:
+    n = int(occ.shape[0])
+    si = (int(start[0]) % n, int(start[1]) % n)
+    gi = (int(goal[0]) % n, int(goal[1]) % n)
+    if occ[si] or occ[gi]:
         return []
     if si == gi:
-        return [(si // width - 1, si % width - 1)]
+        return [si]
 
-    came_from, found = _search(entry, si, gi)
+    came_from, found = _search(occ, si, gi)
     if not found:
         return []
 
-    return _reconstruct(gi, came_from, width)
+    path = []
+    node = gi[0] * n + gi[1]
+    while node != -1:
+        path.append((node // n, node % n))
+        node = int(came_from[node])
+
+    return path[::-1]
 
 
 def clearance_field(grid):

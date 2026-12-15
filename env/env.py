@@ -170,14 +170,18 @@ class ArmPlanEnv(BaseEnv):
             self.observation_space.seed(seed)
 
         options = {} if options is None else dict(options)
-        if 'query_id' in options:
-            index = int(options['query_id'])
+        if 'task' in options:
+            task = options['task']
+            index = int(task.query_id)
         else:
-            index = int(self.np_random.integers(0, len(self.queries)))
+            if 'query_id' in options:
+                index = int(options['query_id'])
+            else:
+                index = int(self.np_random.integers(0, len(self.queries)))
 
-        task = self.queries[index]
-        if 'q_start' in options:
-            task = task.with_start(options['q_start'])
+            task = self.queries[index]
+            if 'q_start' in options:
+                task = task.with_start(options['q_start'])
 
         self._index = index
         self._task = task
@@ -200,9 +204,8 @@ class ArmPlanEnv(BaseEnv):
             raise RuntimeError('call reset() before step()')
 
         action = np.clip(np.asarray(action, dtype=float).reshape(2), -1.0, 1.0)
-        low, high = self._task.bounds
         q_prev = self._q
-        q_new = np.clip(q_prev + action * self.max_qdot * self.dt, low, high)
+        q_new = q_prev + action * self.max_qdot * self.dt
 
         collision = not self._task.is_motion_valid(q_prev, q_new)
         self._steps += 1
@@ -223,7 +226,7 @@ class ArmPlanEnv(BaseEnv):
             if success:
                 reward = 10.0
 
-        self._q = np.asarray(q, dtype=float).copy()
+        self._q = np.asarray(grid_module.wrap(q), dtype=float).copy()
         self._trace.append(self._q.copy())
         truncated = bool(not terminated and self._steps >= self.max_episode_steps)
 

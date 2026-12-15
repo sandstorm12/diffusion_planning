@@ -1,79 +1,16 @@
 import lmdb
-import heapq
 import pickle
 import numpy as np
 
-from PIL import Image
 from tqdm import tqdm
 from env import layouts
+from env import grid as grid_module
 from env import task as task_module
 from env import env as env_module
 from env.dataset import make_queries
 
 
 ENV_ID = 'ArmPlan-v0'
-DIRS = [(1, 0, 1.0), (-1, 0, 1.0), (0, 1, 1.0), (0, -1, 1.0),
-        (1, 1, 2**.5), (1, -1, 2**.5), (-1, 1, 2**.5), (-1, -1, 2**.5)]
-
-
-def _octile(node, goal):
-    dx = abs(node[0] - goal[0])
-    dy = abs(node[1] - goal[1])
-
-    return max(dx, dy) + (2**.5 - 1) * min(dx, dy)
-
-
-def _neighbours(node, n, free):
-    i, j = node
-    for di, dj, cost in DIRS:
-        a, b = i + di, j + dj
-        if not (0 <= a < n and 0 <= b < n) or not free[a, b]:
-            continue
-        if di and dj and not (free[i + di, j] and free[i, j + dj]):
-            continue
-        yield (a, b), cost
-
-
-def _reconstruct(came, start, goal):
-    path = [goal]
-    while path[-1] != start:
-        path.append(came[path[-1]])
-
-    return np.array(path[::-1])
-
-
-def _angles(index, n):
-    delta = 2.0 * np.pi / n
-
-    return -np.pi + (np.asarray(index, dtype=float) + 0.5) * delta
-
-
-def astar(occ, start, goal, max_qdot, dt):
-    n = occ.shape[0]
-    free = ~occ
-    if not free[start] or not free[goal]:
-        return None, None, None
-
-    g = {start: 0.0}
-    came = {}
-    pq = [(_octile(start, goal), 0.0, start)]
-    while pq:
-        _, gu, node = heapq.heappop(pq)
-        if node == goal:
-            path = _reconstruct(came, start, goal)
-            angles = _angles(path, n)
-            return path, angles, np.diff(angles, axis=0) / (max_qdot * dt)
-        if gu > g.get(node, np.inf):
-            continue
-
-        for nxt, cost in _neighbours(node, n, free):
-            ng = gu + cost
-            if ng < g.get(nxt, np.inf):
-                g[nxt] = ng
-                came[nxt] = node
-                heapq.heappush(pq, (ng + _octile(nxt, goal), ng, nxt))
-
-    return None, None, None
 
 
 def make_env(layout, seed, render_mode, max_steps, n_obstacles=4):
@@ -108,15 +45,21 @@ def _main():
 
         grid = task_module.grid_for(name)
         occ = grid['occ']
-
         start = tuple(int(v) for v in grid['to_index'](task.q_start))
         goal = tuple(int(v) for v in grid['to_index'](task.q_goal))
 
-        path, angles, actions = astar(occ, start, goal, MAX_QDOT, DT)
+        cells = grid_module.astar(grid, start, goal)
+        if not cells:
+            continue
 
+        body = grid['to_config'](np.asarray(cells, dtype=float))
+        angles = np.vstack([task.q_start[None], body, task.q_goal[None]])
+        angles = np.unwrap(angles, axis=0, period=2.0 * np.pi)
+        actions = np.diff(angles, axis=0) / (MAX_QDOT * DT)
+
+        sample = (start, goal, occ, np.asarray(cells), angles, actions)
         with dataset.begin(write=True) as db:
-            sample = (start, goal, occ, path, angles, actions)
-            db.put(f"{idx:05d}".encode(), pickle.dumps(sample))
+            db.put(f'{idx:05d}'.encode(), pickle.dumps(sample))
 
     dataset.sync()
 
