@@ -20,6 +20,19 @@ def _film(x, emb, layer):
     return x * (1.0 + scale) + shift
 
 
+def _betas(steps=100):
+    s = .008
+    x = torch.linspace(0.0, 1.0, steps + 1)
+    f = torch.cos((x + s) / (1.0 + s) * torch.pi / 2.0) ** 2
+    alpha_bar = f / f[0] # TODO: Don't understand this part
+
+    return (1.0 - alpha_bar[1:] / alpha_bar[:-1]).clamp(1e-5, 0.999)
+
+BETAS = _betas()
+ALPHAS = 1.0 - BETAS
+ALPHA_BARS = torch.cumprod(ALPHAS, dim=0)
+
+
 class DiffusionPlanner(nn.Module):
     def __init__(self):
         super().__init__()
