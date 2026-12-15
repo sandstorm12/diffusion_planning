@@ -14,9 +14,9 @@ from env import task as task_module
 
 
 LAYOUT = 'random'
-SEED = 141
-START = (-0.36, 0.454)
-GOAL = (-0.314, -1.584)
+SEED = 904
+START = (-1.332, -1.440)
+GOAL = (0.5, -1.)
 SAMPLES = 8
 PLANNER = 'diffusion'
 MAX_QDOT = 3.14159
@@ -144,6 +144,7 @@ def _diffusion(base, task):
 
     grid = task_module.grid_for(base.layout_name)
     maps = _sdf45(grid['occ'])[None]
+    torch.manual_seed(int(task.query_id))
     plans, source, _ = ev._plans(
         model, [task], maps, [grid['occ']], [grid], 'cuda', SAMPLES
     )

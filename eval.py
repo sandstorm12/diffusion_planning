@@ -95,16 +95,25 @@ def _maps(tasks):
 def _diffusion_plans(model, tasks, occs):
     grids = [task_module.grid_for(task.layout) for task in tasks]
     maps = _maps(tasks)
+    plans = []
+    raw = []
+    count = {'raw': 0, 'repair': 0, 'splice': 0, 'reference': 0}
     begin = time.perf_counter()
-    plans, source, count = ev._plans(
-        model, tasks, maps, occs, grids, 'cuda', SAMPLES
-    )
+
+    for task, occ, grid, sdf in zip(tasks, occs, grids, maps):
+        torch.manual_seed(int(task.query_id))
+        batch, source, _ = ev._plans(
+            model, [task], [sdf], [occ], [grid], 'cuda', SAMPLES
+        )
+        plans.extend(batch)
+        raw.append(source[0] == 'raw')
+        count[source[0]] += 1
+
     elapsed = 1e3 * (time.perf_counter() - begin) / max(len(tasks), 1)
     for plan in plans:
         plan.runtime_ms = elapsed
-    raw = np.asarray([tag == 'raw' for tag in source])
 
-    return plans, raw, count
+    return plans, np.asarray(raw), count
 
 
 def _astar_plans(tasks, occs):

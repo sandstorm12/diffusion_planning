@@ -161,10 +161,15 @@ def _plans(model, tasks, maps, occs, grids, device, samples=SAMPLES):
     phis = [_signed(occ) for occ in occs]
 
     paths = [[] for _ in tasks]
-    for _ in range(samples):
-        angles = diff.sample(model, cond, endpoints, start, goal)
-        for k, path in enumerate(angles.cpu().numpy()):
-            paths[k].append(path)
+    start = start.repeat(samples, 1)
+    goal = goal.repeat(samples, 1)
+    cond = cond.repeat(samples, 1, 1, 1)
+    endpoints = endpoints.repeat(samples, 1)
+    angles = diff.sample(model, cond, endpoints, start, goal)
+    angles = angles.cpu().numpy()
+    for k in range(len(tasks)):
+        for j in range(samples):
+            paths[k].append(angles[k * samples + j])
 
     plans = []
     source = []
