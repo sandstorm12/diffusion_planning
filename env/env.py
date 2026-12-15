@@ -119,7 +119,8 @@ class ArmPlanEnv(BaseEnv):
         if self.layout_name == 'random':
             self.layout_name = layouts.random_layout(query_seed, n_obstacles)
 
-        self.queries = dataset.make_queries(self.layout_name, split=self.split, seed=query_seed)
+        self._query_seed = query_seed
+        self._queries = None
 
         self.observation_space = spaces.Box(-1.0, 1.0, (4,), dtype=np.float32, seed=seed)
         self.action_space = spaces.Box(-1.0, 1.0, (2,), dtype=np.float32, seed=seed)
@@ -139,6 +140,19 @@ class ArmPlanEnv(BaseEnv):
             raise RuntimeError('call reset() before reading env.task')
 
         return self._task
+
+    @property
+    def queries(self):
+        if self._queries is None:
+            self._queries = dataset.make_queries(
+                self.layout_name, split=self.split, seed=self._query_seed
+            )
+
+        return self._queries
+
+    @property
+    def grid(self):
+        return task_module.grid_for(self.layout_name)
 
     @property
     def cspace(self):
@@ -170,16 +184,9 @@ class ArmPlanEnv(BaseEnv):
             self.observation_space.seed(seed)
 
         options = {} if options is None else dict(options)
-        if 'query_id' in options:
-            index = int(options['query_id'])
-        else:
-            index = int(self.np_random.integers(0, len(self.queries)))
+        task = self._make_task(options)
 
-        task = self.queries[index]
-        if 'q_start' in options:
-            task = task.with_start(options['q_start'])
-
-        self._index = index
+        self._index = int(task.query_id)
         self._task = task
         self._q = np.asarray(task.q_start, dtype=float).copy()
         self._steps = 0
@@ -188,12 +195,63 @@ class ArmPlanEnv(BaseEnv):
 
         info = {
             'task': task,
-            'start': cspace_module.config_to_index(task.q_start, self.cspace.n),
-            'goal': cspace_module.config_to_index(task.q_goal, self.cspace.n),
+            'start': task.p_start.copy(),
+            'goal': task.p_goal.copy(),
+            'q_start': task.q_start.copy(),
+            'q_goal': task.q_goal.copy(),
+            'start_cell': cspace_module.config_to_index(
+                task.q_start, self.cspace.n
+            ),
+            'goal_cell': cspace_module.config_to_index(
+                task.q_goal, self.cspace.n
+            ),
             'reference_length': float(task.reference_length()),
-            'query_id': index,
+            'query_id': self._index,
         }
         return self._observation(), info
+
+    def _make_task(self, options):
+        task = self._base_task(options)
+        if 'q_start' in options:
+            task = task.with_start(options['q_start'])
+
+        return task
+
+    def _base_task(self, options):
+        if 'query_id' in options:
+            return self.queries[int(options['query_id'])]
+
+        p_goal = None
+        if 'goal' in options:
+            p_goal = np.asarray(options['goal'], dtype=float).reshape(2)
+
+        if 'start' in options:
+            p_start = np.asarray(options['start'], dtype=float).reshape(2)
+            if p_goal is None:
+                p_goal = self._sample_point()
+
+            return task_module.task_from_points(
+                p_start, p_goal, self.layout_name
+            )
+
+        for _ in range(20):
+            q_start = task_module.sample_free_config(
+                self.layout_name, self.np_random
+            )
+            p_start = kinematics.fk(np.asarray(q_start, dtype=float))[1]
+            goal = p_goal if p_goal is not None else self._sample_point()
+            goals = task_module.goal_configs(goal, q_start, self.layout_name)
+            if goals:
+                return task_module.Task(
+                    q_start, goals[0], p_start, goal, self.layout_name, 0
+                )
+
+        raise ValueError(f'no reachable goal in layout {self.layout_name}')
+
+    def _sample_point(self):
+        q = task_module.sample_free_config(self.layout_name, self.np_random)
+
+        return kinematics.fk(np.asarray(q, dtype=float))[1]
 
     def step(self, action):
         if self._task is None:

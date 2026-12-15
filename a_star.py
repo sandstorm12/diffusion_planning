@@ -101,10 +101,12 @@ def _main():
     cs = base.cspace
     occ = cs.occ
 
-    start = info['start']
-    goal = info['goal']
+    start = info['start_cell']
+    goal = info['goal_cell']
 
-    print(f"Start {start} Goal {goal}")
+    print(f"Start {np.round(info['start'], 3)} "
+          f"Goal {np.round(info['goal'], 3)}")
+    print(f"Cells {start} {goal}")
 
     path, angles, actions = astar(occ, start, goal, base.max_qdot, base.dt)
     # print(path)

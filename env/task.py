@@ -1,6 +1,8 @@
 import numpy as np
 
-from . import collision, cspace as cspace_module, grid as grid_module, kinematics, layouts, reference
+from scipy import ndimage
+from . import collision, cspace as cspace_module, grid as grid_module
+from . import kinematics, layouts, reference
 
 GRID_MARGIN = 0.05
 GOAL_TOL = 0.05
@@ -77,6 +79,70 @@ def _context(name):
 
 def polygons_for(name):
     return _context(name).polygons
+
+
+def free_configs(p, layout):
+    grid = grid_for(layout)
+    out = []
+    for q in kinematics.ik(p):
+        i, j = cspace_module.config_to_index(q, grid['occ'].shape[0])
+        if not grid['occ'][i, j]:
+            out.append(q)
+
+    return out
+
+
+_COMPONENTS = {}
+
+
+def _largest_component(layout):
+    flat = _COMPONENTS.get(layout)
+    if flat is None:
+        occ = grid_for(layout)['occ']
+        labels, _ = ndimage.label(~occ, structure=np.ones((3, 3), dtype=int))
+        sizes = np.bincount(labels.ravel())
+        sizes[0] = 0
+        flat = np.flatnonzero(labels.ravel() == int(np.argmax(sizes)))
+        _COMPONENTS[layout] = flat
+
+    return flat
+
+
+def sample_free_config(layout, rng=None):
+    grid = grid_for(layout)
+    rng = np.random.default_rng() if rng is None else rng
+    flat = _largest_component(layout)
+    pick = int(flat[rng.integers(0, len(flat))])
+    n = grid['occ'].shape[0]
+
+    return grid['to_config'](np.array(np.divmod(pick, n), dtype=float))
+
+
+def goal_configs(p_goal, q_start, layout):
+    q_start = np.asarray(q_start, dtype=float).reshape(2)
+    p_start = kinematics.fk(q_start)[1]
+    found = []
+    for q_goal in free_configs(p_goal, layout):
+        task = Task(q_start, q_goal, p_start, p_goal, layout, 0)
+        if task.path_free(task.reference_path()):
+            found.append((task.reference_length(), q_goal))
+
+    return [q for _, q in sorted(found, key=lambda item: item[0])]
+
+
+def task_from_points(p_start, p_goal, layout, query_id=0):
+    p_start = np.asarray(p_start, dtype=float).reshape(2)
+    p_goal = np.asarray(p_goal, dtype=float).reshape(2)
+    starts = free_configs(p_start, layout)
+    if not starts:
+        raise ValueError(f'no collision-free configuration for start {p_start}')
+
+    for q_start in starts:
+        goals = goal_configs(p_goal, q_start, layout)
+        if goals:
+            return Task(q_start, goals[0], p_start, p_goal, layout, query_id)
+
+    raise ValueError(f'no collision-free path to goal {p_goal}')
 
 
 def grid_for(name):
