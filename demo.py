@@ -15,9 +15,9 @@ from env import task as task_module
 LAYOUT = 'random'
 SEED = 904
 START = (-1.332, -1.440)
-GOAL = (-0.5, 1.0)
+GOAL = (0.5, -1.)
 SAMPLES = 8
-PLANNER = 'diffusion'
+PLANNER = 'astar'
 MAX_QDOT = 3.14159
 DT = 0.05
 
