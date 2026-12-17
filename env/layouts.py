@@ -1,5 +1,10 @@
 import numpy as np
 
+MIN_SIDE = 0.15
+MAX_SIDE = 0.45
+MIN_RADIUS = 0.6
+MAX_RADIUS = 1.7
+
 
 def _rect(x_min, y_min, x_max, y_max):
     return [
@@ -107,3 +112,23 @@ def get_layout(name):
 
     polygons = [np.array(poly, dtype=float, copy=True) for poly in LAYOUTS[name]]
     return validate_polygons(polygons, name=name)
+
+
+def _random_rect(rng):
+    w, h = rng.uniform(MIN_SIDE, MAX_SIDE, 2)
+    while True:
+        radius = rng.uniform(MIN_RADIUS, MAX_RADIUS)
+        angle = rng.uniform(0.0, 2.0 * np.pi)
+        cx, cy = radius * np.cos(angle), radius * np.sin(angle)
+        if abs(cx) < w / 2 and abs(cy) < h / 2:
+            continue
+
+        return _rect(cx - w / 2, cy - h / 2, cx + w / 2, cy + h / 2)
+
+
+def random_layout(seed, count=4):
+    rng = np.random.default_rng(seed)
+    name = f'random{int(seed)}_{int(count)}'
+    LAYOUTS[name] = [_random_rect(rng) for _ in range(int(count))]
+
+    return name

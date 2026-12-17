@@ -21,10 +21,10 @@ def _octile(node, goal):
 def _neighbours(node, n, free):
     i, j = node
     for di, dj, cost in DIRS:
-        a, b = i + di, j + dj
-        if not (0 <= a < n and 0 <= b < n) or not free[a, b]:
+        a, b = (i + di) % n, (j + dj) % n
+        if not free[a, b]:
             continue
-        if di and dj and not (free[i + di, j] and free[i, j + dj]):
+        if di and dj and not (free[(i + di) % n, j] and free[i, (j + dj) % n]):
             continue
         yield (a, b), cost
 
@@ -57,6 +57,7 @@ def astar(occ, start, goal, max_qdot, dt):
         if node == goal:
             path = _reconstruct(came, start, goal)
             angles = _angles(path, n)
+            angles = np.unwrap(angles, axis=0, period=2.0 * np.pi)
             return path, angles, np.diff(angles, axis=0) / (max_qdot * dt)
         if gu > g.get(node, np.inf):
             continue
@@ -71,8 +72,11 @@ def astar(occ, start, goal, max_qdot, dt):
     return None, None, None
 
 
-def make_env(layout, seed, render_mode, max_steps):
+def make_env(layout, seed, render_mode, max_steps, n_obstacles=4):
     kwargs = {'layout': layout, 'seed': int(seed), 'render_mode': render_mode}
+    if layout == 'random':
+        kwargs['n_obstacles'] = int(n_obstacles)
+
     if env_module.gym is None:
         if max_steps is not None:
             kwargs['max_episode_steps'] = int(max_steps)
@@ -86,11 +90,11 @@ def make_env(layout, seed, render_mode, max_steps):
 
 
 def _main():
-    layouts.LAYOUTS['custom'] = [
-        [(0.5, 0.5), (0.8, 0.5), (0.8, 0.8), (0.5, 0.8)],
-        [(-0.5, -0.5), (-0.8, -0.5), (-0.8, -0.8), (-0.5, -0.8)],
-    ]
-    env, _ = make_env('custom', 132, 'rgb_array', None)
+    # layouts.LAYOUTS['custom'] = [
+    #     [(0.5, 0.5), (0.8, 0.5), (0.8, 0.8), (0.5, 0.8)],
+    #     [(-0.5, -0.5), (-0.8, -0.5), (-0.8, -0.8), (-0.5, -0.8)],
+    # ]
+    env, _ = make_env('random', 48, 'rgb_array', None, 6)
 
     obs, info = env.reset()
 
@@ -104,9 +108,9 @@ def _main():
     print(f"Start {start} Goal {goal}")
 
     path, angles, actions = astar(occ, start, goal, base.max_qdot, base.dt)
-    print(path)
-    print(angles)
-    print(actions)
+    # print(path)
+    # print(angles)
+    # print(actions)
 
     frames = []
     done = False

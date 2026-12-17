@@ -33,8 +33,10 @@ def _tip_distance(env, q):
     return float(np.linalg.norm(tip - goal))
 
 
-def make_env(layout, seed, render_mode, max_steps):
+def make_env(layout, seed, render_mode, max_steps, n_obstacles=4):
     kwargs = {'layout': layout, 'seed': int(seed), 'render_mode': render_mode}
+    if layout == 'random':
+        kwargs['n_obstacles'] = int(n_obstacles)
     if env_module.gym is None:
         if max_steps is not None:
             kwargs['max_episode_steps'] = int(max_steps)

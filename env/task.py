@@ -12,7 +12,7 @@ REFERENCE_COUNT = reference.RESAMPLE_COUNT
 def _densify(qs, step):
     chunks = [qs[:1]]
     for a, b in zip(qs[:-1], qs[1:]):
-        dq = b - a
+        dq = grid_module.wrap(b - a)
         n = max(1, int(np.ceil(float(np.max(np.abs(dq))) / step)))
         t = np.linspace(0.0, 1.0, n + 1)[1:, None]
         chunks.append(a[None, :] + t * dq[None, :])
@@ -125,15 +125,17 @@ class Task:
         qa = np.asarray(qa, dtype=float).reshape(2)
         qb = np.asarray(qb, dtype=float).reshape(2)
 
-        delta = qb - qa
+        delta = grid_module.wrap(qb - qa)
         distance = float(np.linalg.norm(delta))
         if distance <= step or distance == 0.0:
-            return qb.copy()
+            return qa + delta
 
         return qa + delta * (float(step) / distance)
 
     def distance(self, qa, qb):
-        return float(np.linalg.norm(np.asarray(qa, float) - np.asarray(qb, float)))
+        delta = grid_module.wrap(np.asarray(qb, float) - np.asarray(qa, float))
+
+        return float(np.linalg.norm(delta))
 
     def goal_test(self, q):
         _, tip = kinematics.fk(np.asarray(q, dtype=float).reshape(2))

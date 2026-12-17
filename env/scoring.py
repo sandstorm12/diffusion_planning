@@ -68,7 +68,9 @@ def _endpoint_error(waypoint, p, exact):
     if not candidates:
         return float('inf')
 
-    return float(min(np.linalg.norm(waypoint - c) for c in candidates))
+    errors = [np.linalg.norm(grid_module.wrap(waypoint - c)) for c in candidates]
+
+    return float(min(errors))
 
 
 def _score_one(plan, task):
